@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Navecita de Vivi ❤️</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-image: url("fondo.jpg");
+      background-size: cover;
+      background-position: center;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: "Tiew New Roman", sans-serif;
+    }
+    canvas {
+      background: black;
+      border-radius: 15px;
+      box-shadow: 0 0 25px rgba(255, 0, 120, 0.6);
+      animation: glow 2s infinite alternate;
+    }
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = 400;
+canvas.height = 700;
+
+// ===== Imágenes =====
+const shipImg = new Image(); shipImg.src = "nave.jpeg";
+const heartImg = new Image(); heartImg.src = "corazon.jpg";
+const bgImg = new Image(); bgImg.src = "fondo_juego.jpg";
+const enemyImg = new Image(); enemyImg.src = "enemigo.jpeg";
+const rewardImg500 = new Image(); rewardImg500.src = "recompensa500.jpg";
+const rewardImg1000 = new Image(); rewardImg1000.src = "recompensa1000.jpg";
+
+// ===== Estado del juego =====
+let ship = { x: canvas.width/2 - 30, y: canvas.height - 120, width: 60, height: 60, speed: 5 };
+let bullets = [], enemies = [];
+let gameState = "menu";
+let score = 0;
+let highScore = localStorage.getItem("highScore") || 0;
+let playerName = localStorage.getItem("playerName") || "Jugador";
+let lives = 3;
+let bulletSpeed = 5;
+let enemyBaseSpeed = 2;
+let keys = {};
+
+// ===== Recompensas =====
+let rewardTriggered = {500:false,1000:false};
+let showReward = false;
+let currentReward = 0;
+let currentRewardFinal = false;
+
+// ===== MÚSICA DE FONDO =====
+const music = new Audio("tu_musica_aqui.mp3"); // <-- reemplaza con tu archivo
+music.loop = true;
+music.volume = 0.5;
+
+// Reproducir música cuando el usuario haga clic por primera vez
+let musicStarted = false;
+canvas.addEventListener("click", () => {
+  if(!musicStarted){
+    music.play().catch(()=>{}); // reproducir la música
+    musicStarted = true;
+  }
+});
+
+// ===== Movimiento =====
+canvas.addEventListener("mousemove", e => {
+  if(gameState!=="playing") return;
+  const rect = canvas.getBoundingClientRect();
+  ship.x = e.clientX - rect.left - ship.width/2;
+  ship.y = e.clientY - rect.top - ship.height/2;
+  clampShip();
+});
+
+canvas.addEventListener("touchmove", e => {
+  if(gameState!=="playing") return;
+  const rect = canvas.getBoundingClientRect();
+  const touch = e.touches[0];
+  ship.x = touch.clientX - rect.left - ship.width/2;
+  ship.y = touch.clientY - rect.top - ship.height/2;
+  clampShip();
+  e.preventDefault();
+}, {passive:false});
+
+canvas.addEventListener("click", e => { 
+  if(showReward) handleRewardClick(e); 
+  else if(gameState==="playing") shoot(); 
+  else handleMenuClick(e); 
+});
+
+canvas.addEventListener("touchstart", e => { 
+  if(showReward) handleRewardClick(e); 
+  else if(gameState==="playing") shoot(); 
+  else handleMenuClick(e); 
+  e.preventDefault(); 
+}, {passive:false});
+
+document.addEventListener("keydown", e => { 
+  keys[e.key]=true; 
+  if(e.key===" " && gameState==="playing" && !showReward) shoot(); 
+});
+document.addEventListener("keyup", e=> keys[e.key]=false);
+
+function moveShipWithKeyboard(){
+  if(keys["ArrowRight"]||keys["d"]) ship.x+=ship.speed;
+  if(keys["ArrowLeft"]||keys["a"]) ship.x-=ship.speed;
+  if(keys["ArrowUp"]||keys["w"]) ship.y-=ship.speed;
+  if(keys["ArrowDown"]||keys["s"]) ship.y+=ship.speed;
+  clampShip();
+}
+
+function clampShip(){
+  if(ship.x<0) ship.x=0;
+  if(ship.x+ship.width>canvas.width) ship.x=canvas.width-ship.width;
+  if(ship.y<0) ship.y=0;
+  if(ship.y+ship.height>canvas.height) ship.y=canvas.height-ship.height;
+}
+
+function shoot(){
+  bullets.push({x:ship.x+ship.width/2-20,y:ship.y,width:40,height:40,speed:bulletSpeed});
+}
+
+function spawnEnemy(){
+  enemies.push({x:Math.random()*(canvas.width-60),y:-60,width:60,height:60,speed:enemyBaseSpeed+Math.random()*2});
+}
+
+setInterval(()=>{
+  if(gameState==="playing" && !showReward) spawnEnemy();
+},1000);
+
+function startGame(){
+  bullets=[]; enemies=[]; score=0; lives=3; bulletSpeed=5; enemyBaseSpeed=1; 
+  gameState="playing"; 
+  rewardTriggered={500:false,1000:false};
+}
+
+function changeName(){
+  const newName=prompt("Escribe tu apodo:");
+  if(newName && newName.trim()!==""){
+    playerName=newName;
+    localStorage.setItem("playerName",playerName);
+  }
+}
+
+function gameOver(){
+  gameState="gameover";
+  if(score>highScore){
+    highScore=score;
+    localStorage.setItem("highScore",highScore);
+  }
+}
+
+// ===== Menú =====
+function drawButton(x,y,w,h,text){
+  ctx.fillStyle="rgba(255,0,120,0.8)";
+  ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle="white";
+  ctx.lineWidth=2;
+  ctx.strokeRect(x,y,w,h);
+  ctx.fillStyle="white";
+  ctx.font="18px Tiew New Roman";
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  ctx.fillText(text,x+w/2,y+h/2);
+}
+
+function drawMenu(){
+  ctx.drawImage(bgImg,0,0,canvas.width,canvas.height);
+  ctx.fillStyle="rgba(0,0,0,0.5)";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle="#ff4fa3"; ctx.font="bold 36px Tiew New Roman"; ctx.textAlign="center";
+  ctx.fillText("Navecita de Vivi",canvas.width/2,120);
+  ctx.fillStyle="white"; ctx.font="18px Tiew New Roman";
+  ctx.fillText("Un juego para que mates de amor",canvas.width/2,160);
+  ctx.font="20px Tiew New Roman"; ctx.fillText(` ${playerName}`,canvas.width/2,210);
+  ctx.fillText(`🏆 ${highScore}`,canvas.width/2,245);
+  drawButton(canvas.width/2-120,300,240,50,"▶ Iniciar juego");
+  drawButton(canvas.width/2-120,370,240,50," Cambiar apodo");
+}
+
+function handleMenuClick(e){
+  const rect=canvas.getBoundingClientRect();
+  const x=e.clientX-rect.left;
+  const y=e.clientY-rect.top;
+  if(gameState==="menu"){
+    if(x>canvas.width/2-120 && x<canvas.width/2+120 && y>300 && y<350) startGame();
+    if(x>canvas.width/2-120 && x<canvas.width/2+120 && y>370 && y<420) changeName();
+  } else if(gameState==="gameover"){
+    if(x>canvas.width/2-100 && x<canvas.width/2+100 && y>400 && y<450) gameState="menu";
+  }
+}
+
+// ===== Recompensas =====
+function checkRewards(){
+  if(score>=500 && !rewardTriggered[500]){
+    rewardTriggered[500]=true;
+    enemyBaseSpeed *= 0.7;
+    showRewardMessage(500);
+  }
+  if(score>=1000 && !rewardTriggered[1000]){
+    rewardTriggered[1000]=true;
+    bullets=[]; enemies=[];
+    showRewardMessage(1000,true); // Mensaje final
+  }
+}
+
+function showRewardMessage(reward,isFinal=false){
+  showReward=true;
+  currentReward=reward;
+  currentRewardFinal=isFinal;
+}
+
+function handleRewardClick(e){
+  if(!showReward) return;
+  const rect=canvas.getBoundingClientRect();
+  const x=e.clientX-rect.left;
+  const y=e.clientY-rect.top;
+
+  if(currentReward===500 && x>canvas.width/2-100 && x<canvas.width/2+100 && y>400 && y<450){
+    showReward=false; // cerrar popup y continuar
+  }
+
+  if(currentReward===1000 && x>canvas.width/2-100 && x<canvas.width/2+100 && y>400 && y<450){
+    showReward=false;      // cerrar popup
+    currentRewardFinal=false; // ya no es final, sigue el juego
+    // NO volvemos al menú, sigue jugando
+  }
+}
+
+function drawReward(){
+  if(!showReward) return;
+  const cardX=50, cardY=150, cardWidth=canvas.width-100, cardHeight=350;
+  let img = currentReward===500 ? rewardImg500 : rewardImg1000;
+  if(img){
+    ctx.drawImage(img,cardX,cardY,cardWidth,cardHeight);
+    ctx.fillStyle="rgba(0,0,0,0.4)";
+    ctx.fillRect(cardX,cardY,cardWidth,cardHeight);
+  } else {
+    ctx.fillStyle="rgba(0,0,0,0.8)";
+    ctx.fillRect(cardX,cardY,cardWidth,cardHeight);
+  }
+  ctx.strokeStyle="#ff4fa3"; ctx.lineWidth=4; ctx.strokeRect(cardX,cardY,cardWidth,cardHeight);
+
+  ctx.fillStyle="white"; ctx.font="20px Tiew New Roman"; ctx.textAlign="center"; ctx.textBaseline="top";
+  wrapText(ctx,messageForReward(currentReward),canvas.width/2,200,cardWidth-40,28);
+
+  ctx.fillStyle="rgba(255,0,120,0.8)"; ctx.fillRect(canvas.width/2-100,400,200,50);
+  ctx.strokeStyle="white"; ctx.lineWidth=2; ctx.strokeRect(canvas.width/2-100,400,200,50);
+  ctx.fillStyle="white"; ctx.font="18px Tiew New Roman";
+  ctx.fillText(currentRewardFinal ? "Continuar" : "Continuar",canvas.width/2,425);
+}
+
+function messageForReward(reward){
+  if(reward===500) return "FELICIDADES HERMOSA, LO ESTAS HACIENDO MUY BIEN SIGUE ASI";
+  if(reward===1000) return "Felicidades mi amor, sigue jugando para superar tu récord 😘";
+  return "";
+}
+
+function wrapText(ctx,text,x,y,maxWidth,lineHeight){
+  const words=text.split(' ');
+  let line='';
+  for(let n=0;n<words.length;n++){
+    let testLine=line+words[n]+' ';
+    let metrics=ctx.measureText(testLine);
+    if(metrics.width>maxWidth && n>0){
+      ctx.fillText(line,x,y);
+      line=words[n]+' ';
+      y+=lineHeight;
+    } else line=testLine;
+  }
+  ctx.fillText(line,x,y);
+}
+
+// ===== Juego =====
+function update(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(bgImg,0,0,canvas.width,canvas.height);
+
+  if(showReward){ drawReward(); requestAnimationFrame(update); return; }
+  if(gameState==="menu"){ drawMenu(); requestAnimationFrame(update); return; }
+
+  if(gameState==="playing"){
+    moveShipWithKeyboard();
+    ctx.drawImage(shipImg,ship.x,ship.y,ship.width,ship.height);
+    ctx.fillStyle="pink"; ctx.font="16px Tiew New Roman"; ctx.textAlign="left";
+    ctx.fillText(` ${playerName}`,10,25);
+    ctx.fillText(`⭐ ${Math.floor(score)}`,10,50);
+    ctx.fillText(`❤️ ${lives}`,10,75);
+
+    bullets.forEach((b,i)=>{ 
+      b.y-=b.speed; 
+      ctx.drawImage(heartImg,b.x,b.y,b.width,b.height); 
+      if(b.y<0) bullets.splice(i,1); 
+    });
+
+    enemies.forEach((e,i)=>{
+      e.y+=e.speed;
+      ctx.save(); 
+      ctx.beginPath(); 
+      ctx.arc(e.x+e.width/2,e.y+e.height/2,e.width/2,0,Math.PI*2); 
+      ctx.closePath(); 
+      ctx.clip(); 
+      ctx.drawImage(enemyImg,e.x,e.y,e.width,e.height); 
+      ctx.restore();
+
+      if(e.y>canvas.height) enemies.splice(i,1);
+
+      bullets.forEach((b,bi)=>{
+        if(b.x<e.x+e.width && b.x+b.width>e.x && b.y<e.y+e.height && b.y+b.height>e.y){
+          enemies.splice(i,1); bullets.splice(bi,1); score+=10;
+          if(score%50===0){ bulletSpeed+=0.1; enemyBaseSpeed+=0.1; }
+        }
+      });
+
+      if(e.x<ship.x+ship.width && e.x+e.width>ship.x && e.y<ship.y+ship.height && e.y+e.height>ship.y){
+        enemies.splice(i,1); lives--; if(lives<=0) gameOver();
+      }
+    });
+
+    checkRewards();
+  } else if(gameState==="gameover"){
+    ctx.fillStyle="rgba(0,0,0,0.7)"; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle="#ff4fa3"; ctx.font="bold 48px Tiew New Roman"; ctx.textAlign="center";
+    ctx.fillText(" Perdiste Vivisina ",canvas.width/2,200);
+    ctx.fillStyle="white"; ctx.font="24px Tiew New Roman"; ctx.fillText(`Tu puntaje: ${score}`,canvas.width/2,320);
+    drawButton(canvas.width/2-100,400,200,50,"Volver al menú");
+  }
+
+  requestAnimationFrame(update);
+}
+
+update();
+</script>
+</body>
+</html>
